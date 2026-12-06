@@ -2,6 +2,7 @@ import SwiftUI
 
 struct WeekView: View {
     @Environment(AppSession.self) private var session
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @StateObject private var viewModel: WeekViewModel
     @State private var showBudget = false
     @State private var showSettings = false
@@ -9,17 +10,20 @@ struct WeekView: View {
     @State private var pendingChange: PendingPlanChange?
     let isStartingNextWeek: Bool
     let onPlanNextWeek: () -> Void
+    let onViewGroceries: () -> Void
 
-    init(plan: WeeklyPlan, isStartingNextWeek: Bool, onPlanNextWeek: @escaping () -> Void) {
+    init(plan: WeeklyPlan, isStartingNextWeek: Bool, onPlanNextWeek: @escaping () -> Void, onViewGroceries: @escaping () -> Void) {
         _viewModel = StateObject(wrappedValue: WeekViewModel(plan: plan))
         self.isStartingNextWeek = isStartingNextWeek
         self.onPlanNextWeek = onPlanNextWeek
+        self.onViewGroceries = onViewGroceries
     }
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 16) {
+                    if dynamicTypeSize.isAccessibilitySize { budgetCard }
                     if viewModel.plan.closedAt != nil { Text("This week is finished. Use Plan actions to plan next week.").font(.headline) }
                     if viewModel.plan.reviewRequired == true { Text("Stock changed and the cycle needs budget review before additional purchases.").font(.headline) }
                     ingredientMapLink
@@ -38,7 +42,11 @@ struct WeekView: View {
             .background(DesignTokens.surface)
             .navigationTitle("Your week")
             .navigationBarTitleDisplayMode(.inline)
-            .safeAreaInset(edge: .top, spacing: 0) { budgetCard.padding(.horizontal, 20).padding(.vertical, 8).background(DesignTokens.surface) }
+            .safeAreaInset(edge: .top, spacing: 0) {
+                if !dynamicTypeSize.isAccessibilitySize {
+                    budgetCard.padding(.horizontal, 20).padding(.vertical, 8).background(DesignTokens.surface)
+                }
+            }
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Menu("Plan actions") {
@@ -104,23 +112,42 @@ struct WeekView: View {
     }
 
     private var budgetCard: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            budgetDetailsButton
+            Button(action: onViewGroceries) {
+                HStack {
+                    Text("View grocery list").font(.subheadline.weight(.semibold))
+                    Spacer()
+                    Image(systemName: "arrow.right").accessibilityHidden(true)
+                }
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 18)
+        .padding(.top, 18)
+        .foregroundStyle(.white)
+        .background(DesignTokens.panel, in: RoundedRectangle(cornerRadius: 23))
+    }
+
+    private var budgetDetailsButton: some View {
         Button { showBudget = true } label: {
             VStack(alignment: .leading, spacing: 10) {
                 ViewThatFits(in: .horizontal) {
-                    HStack { Text(viewModel.plan.resources == nil ? "Estimated checkout" : "Projected cycle total"); Spacer(); Text("\(viewModel.plan.remainingMinorUnits.currency) left").foregroundStyle(DesignTokens.gold) }
-                    VStack(alignment: .leading) { Text(viewModel.plan.resources == nil ? "Estimated checkout" : "Projected cycle total"); Text("\(viewModel.plan.remainingMinorUnits.currency) left").foregroundStyle(DesignTokens.gold) }
+                    HStack { Text("Projected grocery cart total"); Spacer(); Text(viewModel.budgetBalance).foregroundStyle(DesignTokens.gold) }
+                    VStack(alignment: .leading) { Text("Projected grocery cart total"); Text(viewModel.budgetBalance).foregroundStyle(DesignTokens.gold) }
                 }.font(.caption)
                 Text(viewModel.plan.totalMinorUnits.currency).font(.largeTitle.bold())
-                Text("of \(viewModel.plan.profile.budgetMinorUnits.currency) · Sample prices").font(.subheadline)
+                Text("Weekly limit \(viewModel.plan.profile.budgetMinorUnits.currency) · Sample prices").font(.subheadline)
                 UsageMeter(progress: viewModel.progress, label: "Budget used", value: Text(viewModel.plan.totalMinorUnits.currency))
                     .accessibilityHidden(true)
-            }.padding(18).foregroundStyle(.white)
-                .background(DesignTokens.panel, in: RoundedRectangle(cornerRadius: 23))
+            }.contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
         .accessibilityAddTraits(.isButton)
-        .accessibilityLabel(Text("Projected cycle total \(viewModel.plan.totalMinorUnits.currency) of \(viewModel.plan.profile.budgetMinorUnits.currency), \(viewModel.plan.remainingMinorUnits.currency) remaining. Sample prices. Budget details."))
+        .accessibilityLabel(Text("Projected grocery cart total \(viewModel.plan.totalMinorUnits.currency). Weekly limit \(viewModel.plan.profile.budgetMinorUnits.currency). \(viewModel.budgetBalance). Sample prices. Budget details."))
         .accessibilityIdentifier("week.budget")
     }
 
@@ -153,9 +180,9 @@ struct WeekView: View {
                 Section {
                     LabeledContent("Weekly budget", value: viewModel.plan.profile.budgetMinorUnits.currency)
                     LabeledContent("Projected cycle total", value: viewModel.plan.totalMinorUnits.currency)
-                    LabeledContent("Remaining", value: viewModel.plan.remainingMinorUnits.currency)
+                    LabeledContent("Budget balance", value: viewModel.budgetBalance)
                 } header: {
-                    Text("Whole-package checkout estimate")
+                    Text("Combined grocery cart")
                 } footer: {
                     DevelopmentNotice()
                 }

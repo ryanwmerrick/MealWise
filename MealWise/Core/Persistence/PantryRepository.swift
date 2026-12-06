@@ -300,7 +300,9 @@ extension PlanRepository {
         let history = CycleHistory(plan: closed, completedAt: date, confirmation: confirmation)
         activeDocument.payload = try JSONEncoder().encode(closed)
         try putPantryDocument(history, key: historyKey, documents: documents, context: context)
+        let invalidatedTimers = try invalidateCookingTimers(in: documents, keeping: closed)
         try savePantryContext(context)
+        cancelTimerAlerts(ids: invalidatedTimers)
     }
 
     func startNextCycle(_ plan: WeeklyPlan, expectedPreviousRevision: UUID, now: Date) throws {
@@ -317,7 +319,9 @@ extension PlanRepository {
         try reservePantryCredits(plan, documents: documents, context: context, at: now)
         try putPantryDocument(plan, key: "activePlan", documents: documents, context: context)
         try putPantryDocument(plan.profile, key: "profile", documents: documents, context: context)
+        let invalidatedTimers = try invalidateCookingTimers(in: documents, keeping: plan)
         try savePantryContext(context)
+        cancelTimerAlerts(ids: invalidatedTimers)
     }
 
     func reservePantryCredits(_ plan: WeeklyPlan, documents: [StoredDocument], context: ModelContext, at now: Date) throws {

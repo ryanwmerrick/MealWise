@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import Testing
 @testable import MealWise
 
@@ -82,6 +83,87 @@ struct CookingTests {
         #expect(try await service.loadProgress(mealID: meal.id, planID: plan.id).timer == nil)
     }
 
+    @Test func replacingAndClearingOnlyAffectsTheMatchingAlert() async throws {
+        let alerts = TestTimerAlerts()
+        let (plan, plans, _, _) = try await fixture(alerts: alerts)
+        let timers = TimerService(plans: plans)
+        let first = plan.meals[0].id
+        let second = plan.meals[1].id
+        let original = try await timers.start(mealID: first, planID: plan.id, seconds: 60)
+        let unrelated = try await timers.start(mealID: second, planID: plan.id, seconds: 90)
+        #expect(Set(alerts.pending.values) == [original.deadline, unrelated.deadline])
+
+        let replacement = try await timers.start(mealID: first, planID: plan.id, seconds: 120)
+        #expect(Set(alerts.pending.values) == [replacement.deadline, unrelated.deadline])
+        try await timers.cancel(mealID: first, planID: plan.id)
+        #expect(Array(alerts.pending.values) == [unrelated.deadline])
+    }
+
+    @Test(arguments: ["complete", "swap", "reset", "erase", "finish week"])
+    func planMutationsCancelInvalidatedTimers(action: String) async throws {
+        let alerts = TestTimerAlerts()
+        let (plan, plans, cooking, changes) = try await fixture(alerts: alerts)
+        let timers = TimerService(plans: plans)
+        let meal = plan.meals[0]
+        let other = try await timers.start(mealID: plan.meals[1].id, planID: plan.id, seconds: 90)
+        _ = try await timers.start(mealID: meal.id, planID: plan.id, seconds: 60)
+        #expect(alerts.pending.count == 2)
+        switch action {
+        case "complete":
+            try await cooking.markCooked(mealID: meal.id, planID: plan.id)
+        case "swap":
+            var proposed: PlanChangePreview?
+            for recipe in plan.catalog.recipes where recipe.id != meal.recipeID {
+                let option = try? await changes.preview(.swap(mealID: meal.id, recipeID: recipe.id), in: plan)
+                if option?.constraint == .feasible { proposed = option; break }
+            }
+            let option = try #require(proposed)
+            _ = try await changes.accept(option, expectedRevision: plan.revision)
+        case "reset":
+            try await plans.resetActivePlan()
+        case "erase":
+            try await plans.eraseLocalData()
+        default:
+            try await plans.finishPantryWeek(planID: plan.id, revision: plan.revision, at: .now)
+        }
+        if action == "complete" || action == "swap" {
+            #expect(Array(alerts.pending.values) == [other.deadline])
+            #expect(try await cooking.loadProgress(mealID: meal.id, planID: plan.id).timer == nil)
+        } else {
+            #expect(alerts.pending.isEmpty)
+        }
+    }
+
+    @Test(arguments: [TestTimerAlerts.Result.denied, .failure, .expired])
+    func unavailableAlertKeepsThePersistedCountdown(result: TestTimerAlerts.Result) async throws {
+        let alerts = TestTimerAlerts(result: result)
+        let (plan, plans, cooking, _) = try await fixture(alerts: alerts)
+        let timers = TimerService(plans: plans, clock: { result == .expired ? .distantPast : .now })
+        let mealID = plan.meals[0].id
+        let timer = try await timers.start(mealID: mealID, planID: plan.id, seconds: 60)
+        #expect(try await cooking.loadProgress(mealID: mealID, planID: plan.id).timer == timer)
+        #expect(alerts.pending.isEmpty)
+        #expect(alerts.scheduleAttempts == (result == .failure ? 1 : 0))
+    }
+
+    @Test func clearingWhileTheSystemAddsAnAlertRemovesTheLateRequest() async throws {
+        let (started, signalStart) = AsyncStream<Void>.makeStream()
+        let (released, signalRelease) = AsyncStream<Void>.makeStream()
+        let alerts = TestTimerAlerts(beforeSchedule: {
+            signalStart.yield(())
+            await Task { for await _ in released { break } }.value
+        })
+        let (plan, plans, _, _) = try await fixture(alerts: alerts)
+        let timers = TimerService(plans: plans)
+        let mealID = plan.meals[0].id
+        async let timer = timers.start(mealID: mealID, planID: plan.id, seconds: 60)
+        for await _ in started { break }
+        try await timers.cancel(mealID: mealID, planID: plan.id)
+        signalRelease.yield(())
+        _ = try await timer
+        #expect(alerts.pending.isEmpty)
+    }
+
     @Test func movingUncookedMealReordersReservationsWithoutConsumption() async throws {
         let (plan, plans, service, changes) = try await fixture()
         let meal = plan.meals[0]
@@ -99,9 +181,9 @@ struct CookingTests {
         #expect(accepted.meals == proposed.meals)
     }
 
-    private func fixture(purchase: Bool = true) async throws -> (WeeklyPlan, PlanRepository, CookingService, PlanChangeService) {
+    private func fixture(purchase: Bool = true, alerts: TestTimerAlerts? = nil) async throws -> (WeeklyPlan, PlanRepository, CookingService, PlanChangeService) {
         let container = try await LocalStore.makeContainer(inMemory: true)
-        let plans = PlanRepository(container: container)
+        let plans = PlanRepository(container: container, timerAlerts: alerts)
         let catalog = try await CatalogService(allowDevelopment: true, now: Date(timeIntervalSince1970: 1794528000)).loadCatalog()
         let date = Date(timeIntervalSince1970: 1794528000)
         let profile = PlanningProfile(budgetMinorUnits: 7000, adults: 2, children: 0,
@@ -118,5 +200,32 @@ struct CookingTests {
         let plan = try #require(try await plans.loadActivePlan())
         let changes = PlanChangeService(plans: plans, planner: PlanService(clock: { Date(timeIntervalSince1970: 1794528000) }), preferences: MealPreferenceRepository(container: container), clock: { Date(timeIntervalSince1970: 1794528000) })
         return (plan, plans, CookingService(plans: plans, changes: changes, clock: { Date(timeIntervalSince1970: 1794528000) }), changes)
+    }
+}
+
+final class TestTimerAlerts: CookingTimerAlerts {
+    enum Result: Sendable { case success, denied, failure, expired }
+    private enum SchedulingError: Error { case unavailable }
+    private let state = Mutex((pending: [String: Date](), attempts: 0))
+    private let result: Result
+    private let beforeSchedule: @Sendable () async -> Void
+    init(result: Result = .success, beforeSchedule: @escaping @Sendable () async -> Void = {}) {
+        self.result = result
+        self.beforeSchedule = beforeSchedule
+    }
+    var pending: [String: Date] { state.withLock { $0.pending } }
+    var scheduleAttempts: Int { state.withLock { $0.attempts } }
+
+    func authorize() async throws -> Bool { result != .denied }
+    func schedule(id: String, deadline: Date) async throws {
+        state.withLock { $0.attempts += 1 }
+        await beforeSchedule()
+        if result == .failure { throw SchedulingError.unavailable }
+        state.withLock { $0.pending[id] = deadline }
+    }
+    func cancel(ids: [String]) {
+        state.withLock { state in
+            for id in ids { state.pending.removeValue(forKey: id) }
+        }
     }
 }

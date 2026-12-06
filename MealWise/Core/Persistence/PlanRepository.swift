@@ -18,7 +18,14 @@ protocol PlanRepositoryProtocol: Sendable {
 actor PlanRepository: PlanRepositoryProtocol {
     let container: ModelContainer
     let clock: @Sendable () -> Date
-    init(container: ModelContainer, clock: @escaping @Sendable () -> Date = { .now }) { self.container = container; self.clock = clock }
+    let timerAlerts: (any CookingTimerAlerts)?
+    var timerAlertOperations: [String: Task<Void, Never>] = [:]
+
+    init(container: ModelContainer, clock: @escaping @Sendable () -> Date = { .now }, timerAlerts: (any CookingTimerAlerts)? = nil) {
+        self.container = container
+        self.clock = clock
+        self.timerAlerts = timerAlerts
+    }
 
     func resetActivePlan() async throws {
         let context = ModelContext(container)
@@ -40,8 +47,10 @@ actor PlanRepository: PlanRepositoryProtocol {
             for document in documents where document.key == "activePlan" || document.key == "profile" || document.key == "next-plan-pins" {
                 context.delete(document)
             }
+            let invalidatedTimers = try invalidateCookingTimers(in: documents, keeping: nil)
             try Task.checkCancellation()
             try context.save()
+            cancelTimerAlerts(ids: invalidatedTimers)
         } catch is CancellationError { context.rollback(); throw CancellationError() }
         catch { context.rollback(); throw PersistenceError.saveFailed }
     }
@@ -50,8 +59,10 @@ actor PlanRepository: PlanRepositoryProtocol {
         let context = ModelContext(container)
         context.autosaveEnabled = false
         let documents = try context.fetch(FetchDescriptor<StoredDocument>())
+        let cookingIDs = documents.map(\.key).filter { $0.hasPrefix("cooking-") }
         for document in documents { context.delete(document) }
         try savePantryContext(context)
+        cancelTimerAlerts(ids: cookingIDs)
     }
 
     func loadArchivedPlans() throws -> [PlanArchive] {
@@ -119,8 +130,10 @@ actor PlanRepository: PlanRepositoryProtocol {
                 if let existing = documents.first(where: { $0.key == key }) { existing.payload = payload }
                 else { context.insert(StoredDocument(key: key, payload: payload)) }
             }
+            let invalidatedTimers = try invalidateCookingTimers(in: documents, keeping: plan)
             try Task.checkCancellation()
             try context.save()
+            cancelTimerAlerts(ids: invalidatedTimers)
         } catch let error as PantryError {
             context.rollback()
             throw error

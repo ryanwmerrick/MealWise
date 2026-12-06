@@ -19,10 +19,11 @@ actor TimerService: TimerServiceProtocol {
     func start(mealID: UUID, planID: UUID, seconds: Int, expectedRecipeID: String? = nil) async throws -> CookingTimer {
         guard (1...86400).contains(seconds) else { throw CookingError.invalidTimer }
         let timer = CookingTimer(deadline: clock().addingTimeInterval(TimeInterval(seconds)))
-        _ = try await plans.editCookingProgress(mealID: mealID, planID: planID, expectedRecipeID: expectedRecipeID) { progress, _ in progress.timer = timer }
+        let alert = try await plans.setCookingTimer(timer, mealID: mealID, planID: planID, expectedRecipeID: expectedRecipeID)
+        await alert?.value
         return timer
     }
     func cancel(mealID: UUID, planID: UUID, expectedRecipeID: String? = nil) async throws {
-        _ = try await plans.editCookingProgress(mealID: mealID, planID: planID, expectedRecipeID: expectedRecipeID) { progress, _ in progress.timer = nil }
+        _ = try await plans.setCookingTimer(nil, mealID: mealID, planID: planID, expectedRecipeID: expectedRecipeID)
     }
 }

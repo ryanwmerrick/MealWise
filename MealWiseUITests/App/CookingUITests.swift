@@ -2,6 +2,38 @@ import XCTest
 
 final class CookingUITests: XCTestCase {
     @MainActor
+    func testTimerDeliversWhileMealWiseIsInBackground() {
+        let app = XCUIApplication()
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let allow = springboard.buttons["Allow"]
+        buildPlan(app)
+        XCTAssertFalse(allow.exists)
+        app.tabBars.buttons["Today"].tap()
+        let meal = app.buttons.matching(identifier: "today.meal").firstMatch
+        XCTAssertTrue(meal.waitForExistence(timeout: 10))
+        meal.tap()
+        let start = app.buttons["Start reminder timer"]
+        reveal(start, in: app)
+        let decrement = app.steppers.buttons["Decrement"].firstMatch
+        reveal(decrement, in: app)
+        for _ in 0..<4 { decrement.tap() }
+        start.tap()
+        if allow.waitForExistence(timeout: 5) { allow.tap() }
+        XCTAssertTrue(app.buttons["Clear timer"].waitForExistence(timeout: 10))
+        XCUIDevice.shared.press(.home)
+        XCTAssertTrue(springboard.staticTexts["Your cooking timer is done."].waitForExistence(timeout: 75))
+
+        app.terminate()
+        app.launch()
+        app.tabBars.buttons["Today"].tap()
+        XCTAssertTrue(meal.waitForExistence(timeout: 10))
+        meal.tap()
+        let finished = app.staticTexts["Timer finished. Check your cooking."]
+        reveal(finished, in: app)
+        XCTAssertTrue(finished.exists)
+    }
+
+    @MainActor
     func testCookingResumesAndCompletesAfterRecordedShopping() throws {
         let app = XCUIApplication()
         buildPlan(app)

@@ -29,6 +29,7 @@ struct SettingsView: View {
                         Button("Edit plan settings") { editing = true }.frame(minHeight: 44).disabled(plan.closedAt != nil)
                         NavigationLink("Weekly nutrition", value: SettingsRoute.nutrition)
                         Text("Changing your answers creates a new plan preview. Your saved plan changes only after you accept.").font(.footnote)
+                        Text("MealWise builds plans from its bundled recipe catalog and uses sample grocery prices.").font(.footnote)
                     }.mealWiseListRows()
                 }
                 if session.services != nil {

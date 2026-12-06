@@ -10,23 +10,29 @@ struct GroceryView: View {
 
     let plan: WeeklyPlan
     let shopping: any ShoppingServiceProtocol
+    let listRequest: Int
 
-    init(plan: WeeklyPlan, shopping: any ShoppingServiceProtocol) {
+    init(plan: WeeklyPlan, shopping: any ShoppingServiceProtocol, listRequest: Int) {
         self.plan = plan
         self.shopping = shopping
+        self.listRequest = listRequest
         _viewModel = StateObject(wrappedValue: GroceryViewModel(planID: plan.id, shopping: shopping))
     }
 
     var body: some View {
+        let estimatedCost = viewModel.estimatedCost(for: plan)
         NavigationStack(path: $path) {
             List {
                 Section {
                     MealWiseOverview(icon: "basket") {
                         Text("Estimated Cost").font(.subheadline)
-                        Text(viewModel.estimatedCost(for: plan).currency)
+                        Text(estimatedCost.currency)
                             .font(.largeTitle.bold().monospacedDigit())
                             .accessibilityIdentifier("grocery.estimatedCost")
                         Text("Weekly budget \(plan.profile.budgetMinorUnits.currency)").font(.subheadline)
+                        if estimatedCost != plan.totalMinorUnits {
+                            Text("Week plan estimate \(plan.totalMinorUnits.currency)").font(.footnote)
+                        }
                     }
                 }
                 if plan.closedAt != nil {
@@ -87,6 +93,7 @@ struct GroceryView: View {
                 await viewModel.load()
             }
         }
+        .onChange(of: listRequest) { path.removeAll() }
     }
 
     private var shoppingActionTitle: LocalizedStringKey {

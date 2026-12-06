@@ -37,6 +37,7 @@ final class ShoppingUITests: XCTestCase {
             predicate: NSPredicate(format: "exists == true AND label != %@", originalForecast), object: forecast)
         XCTAssertEqual(XCTWaiter.wait(for: [changedForecast], timeout: 5), .completed)
         let revisedForecast = forecast.label
+        XCTAssertTrue(app.staticTexts["Week plan estimate \(originalForecast)"].exists)
         app.terminate()
         app.launch()
         app.tabBars.buttons["Groceries"].tap()
@@ -60,9 +61,16 @@ final class ShoppingUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Trip summary"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.descendants(matching: .any)["shopping.summary.actual"].label.contains("99.99"))
         let capture = XCTAttachment(screenshot: app.screenshot()); capture.name = "Phase 7 partial overspend summary"; capture.lifetime = .keepAlways; add(capture)
+        app.tabBars.buttons["Week"].tap()
+        let budget = app.buttons["week.budget"].label
+        XCTAssertTrue(budget.hasPrefix("Projected grocery cart total \(revisedForecast)."))
+        XCTAssertTrue(budget.contains("over budget"))
+        app.buttons["View grocery list"].tap()
+        XCTAssertTrue(forecast.wait(for: \.label, toEqual: revisedForecast, timeout: 5))
+
         app.terminate(); app.launch()
         XCTAssertTrue(app.tabBars.buttons["Groceries"].waitForExistence(timeout: 10))
-        app.tabBars.buttons["Groceries"].tap()
+        app.buttons["View grocery list"].tap()
         XCTAssertTrue(forecast.wait(for: \.label, toEqual: revisedForecast, timeout: 5))
         app.buttons["grocery.history"].tap()
         app.buttons.matching(identifier: "shopping.history").firstMatch.tap()

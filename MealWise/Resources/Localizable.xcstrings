@@ -72,6 +72,16 @@
         }
       }
     },
+    "%@ over budget": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ over budget"
+          }
+        }
+      }
+    },
     "%@ per adult-equivalent serving": {
       "localizations": {
         "en": {
@@ -958,6 +968,16 @@
         }
       }
     },
+    "Budget balance": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Budget balance"
+          }
+        }
+      }
+    },
     "Budget details": {
       "localizations": {
         "en": {
@@ -1369,6 +1389,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Close cooking"
+          }
+        }
+      }
+    },
+    "Combined grocery cart": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Combined grocery cart"
           }
         }
       }
@@ -3274,6 +3304,16 @@
         }
       }
     },
+    "MealWise builds plans from its bundled recipe catalog and uses sample grocery prices.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MealWise builds plans from its bundled recipe catalog and uses sample grocery prices."
+          }
+        }
+      }
+    },
     "Meat & dairy": {
       "extractionState": "stale",
       "localizations": {
@@ -4392,6 +4432,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Projected full cycle"
+          }
+        }
+      }
+    },
+    "Projected grocery cart total": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Projected grocery cart total"
+          }
+        }
+      }
+    },
+    "Projected grocery cart total %@. Weekly limit %@. %@. Sample prices. Budget details.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Projected grocery cart total %1$@. Weekly limit %2$@. %3$@. Sample prices. Budget details."
           }
         }
       }
@@ -6779,6 +6839,16 @@
       }
     },
     "Vegetarian and vegan plans exclude meat.": {},
+    "View grocery list": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View grocery list"
+          }
+        }
+      }
+    },
     "Warm oil in a skillet and soften onion. Add tomatoes and chickpeas, stirring until hot throughout.": {
       "extractionState": "stale",
       "localizations": {
@@ -6919,6 +6989,16 @@
         }
       }
     },
+    "Week plan estimate %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Week plan estimate %@"
+          }
+        }
+      }
+    },
     "Week summary": {
       "localizations": {
         "en": {
@@ -6965,6 +7045,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Weekly cycle"
+          }
+        }
+      }
+    },
+    "Weekly limit %@ · Sample prices": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Weekly limit %@ · Sample prices"
           }
         }
       }
@@ -7195,6 +7285,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Your completed cycle stays in history. Review the next dates and choices in setup before accepting a new plan."
+          }
+        }
+      }
+    },
+    "Your cooking timer is done.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your cooking timer is done."
           }
         }
       }

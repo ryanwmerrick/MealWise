@@ -59,6 +59,7 @@ extension PlanRepository {
             progressDocument.payload = try JSONEncoder().encode(progress)
         }
         try Task.checkCancellation(); try context.save()
+        cancelTimerAlerts(ids: [key])
     }
 
     func cookingProgress(mealID: UUID, planID: UUID) throws -> CookingProgress {
@@ -66,6 +67,35 @@ extension PlanRepository {
         let documents = try context.fetch(FetchDescriptor<StoredDocument>())
         let (_, _, _, recipe) = try cookingSnapshot(documents, planID: planID, mealID: mealID)
         return try readCookingProgress(documents, planID: planID, mealID: mealID, recipe: recipe)
+    }
+
+    func setCookingTimer(_ timer: CookingTimer?, mealID: UUID, planID: UUID, expectedRecipeID: String?) throws -> Task<Void, Never>? {
+        let progress = try editCookingProgress(mealID: mealID, planID: planID, expectedRecipeID: expectedRecipeID) { progress, _ in
+            progress.timer = timer
+        }
+        return updateTimerAlert(id: cookingKey(planID, mealID), deadline: progress.timer?.deadline)
+    }
+
+    func invalidateCookingTimers(in documents: [StoredDocument], keeping plan: WeeklyPlan?) throws -> [String] {
+        var validRecipes: [String: String] = [:]
+        if let plan, plan.closedAt == nil {
+            for meal in plan.meals where plan.cookedRecord(for: meal.id) == nil {
+                validRecipes[cookingKey(plan.id, meal.id)] = meal.recipeID
+            }
+        }
+        var invalidated: [String] = []
+        for document in documents where document.key.hasPrefix("cooking-") {
+            // Plan changes and resets remain available even if an old cooking record is unreadable.
+            guard var progress = try? JSONDecoder().decode(CookingProgress.self, from: document.payload) else {
+                invalidated.append(document.key)
+                continue
+            }
+            guard progress.timer != nil, validRecipes[document.key] != progress.recipeID else { continue }
+            progress.timer = nil
+            document.payload = try JSONEncoder().encode(progress)
+            invalidated.append(document.key)
+        }
+        return invalidated
     }
 
     func editCookingProgress(mealID: UUID, planID: UUID, expectedRecipeID: String?,

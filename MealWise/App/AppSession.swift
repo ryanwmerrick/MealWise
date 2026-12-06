@@ -38,7 +38,7 @@ actor AppBootstrap: AppBootstrapProtocol {
 
     func open() async throws -> AppServices {
         let container = try await LocalStore.makeContainer(url: storeURL)
-        let plans = PlanRepository(container: container)
+        let plans = PlanRepository(container: container, timerAlerts: LocalCookingTimerAlerts())
         let saved = try await plans.loadActivePlan()
         let catalog: RecipeCatalog
         do { catalog = try await CatalogService(allowDevelopment: true).loadCatalog() }

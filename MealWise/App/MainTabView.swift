@@ -4,6 +4,7 @@ import SwiftUI
 struct MainTabView: View {
     @Environment(AppSession.self) private var session
     @State private var selectedTab = 0
+    @State private var groceryListRequest = 0
     @State private var confirmingNextWeek = false
     @State private var startingNextWeek = false
     @State private var nextPlan: WeeklyPlan?
@@ -13,13 +14,16 @@ struct MainTabView: View {
         TabView(selection: $selectedTab) {
             Tab("Week", image: "IconCalendar", value: 0) {
                 if let plan = session.plan {
-                    WeekView(plan: plan, isStartingNextWeek: startingNextWeek, onPlanNextWeek: planNextWeek)
+                    WeekView(plan: plan, isStartingNextWeek: startingNextWeek, onPlanNextWeek: planNextWeek) {
+                        groceryListRequest += 1
+                        selectedTab = 1
+                    }
                         .id(plan.revision)
                 }
             }
             Tab("Groceries", image: "IconBasket", value: 1) {
                 if let plan = session.plan, let services = session.services {
-                    GroceryView(plan: plan, shopping: services.shopping).id(plan.id)
+                    GroceryView(plan: plan, shopping: services.shopping, listRequest: groceryListRequest).id(plan.id)
                 }
             }
             Tab("Today", image: "IconPot", value: 2) {

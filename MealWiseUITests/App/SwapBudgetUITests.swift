@@ -9,6 +9,7 @@ final class SwapBudgetUITests: XCTestCase {
         continueSetup(app, count: 11)
         app.buttons["setup.build"].tap()
         XCTAssertTrue(app.staticTexts["Your week"].waitForExistence(timeout: 30))
+        assertGroceryTotalMatchesWeek(in: app)
         let original = app.buttons.matching(identifier: "week.meal").firstMatch.label
         app.buttons.matching(identifier: "week.swap").firstMatch.tap()
         let option = app.buttons.matching(identifier: "swap.option").firstMatch
@@ -17,6 +18,7 @@ final class SwapBudgetUITests: XCTestCase {
         app.buttons["Confirm swap"].tap()
         XCTAssertTrue(app.buttons["Confirm swap"].waitForNonExistence(timeout: 5))
         XCTAssertNotEqual(app.buttons.matching(identifier: "week.meal").firstMatch.label, original)
+        assertGroceryTotalMatchesWeek(in: app)
         let budgetBefore = app.buttons["week.budget"].label
         app.buttons["week.budget"].tap()
         reveal(app.buttons["Adjust budget"], in: app)
@@ -69,6 +71,17 @@ final class SwapBudgetUITests: XCTestCase {
         reveal(app.buttons["Keep current plan"], in: app)
         app.buttons["Keep current plan"].tap()
         XCTAssertTrue(app.staticTexts["Use a remainder"].waitForExistence(timeout: 5))
+    }
+
+    @MainActor
+    private func assertGroceryTotalMatchesWeek(in app: XCUIApplication) {
+        let budget = app.buttons["week.budget"].label
+        XCTAssertTrue(budget.contains("Sample prices"))
+        app.buttons["View grocery list"].tap()
+        let total = app.staticTexts["grocery.estimatedCost"]
+        XCTAssertTrue(total.waitForExistence(timeout: 5))
+        XCTAssertTrue(budget.hasPrefix("Projected grocery cart total \(total.label)."))
+        app.tabBars.buttons["Week"].tap()
     }
 
     @MainActor

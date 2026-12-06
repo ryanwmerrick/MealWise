@@ -11,6 +11,11 @@ final class WeekViewModel: ObservableObject {
     init(plan: WeeklyPlan) { self.plan = plan }
 
     var progress: Double { Double(plan.totalMinorUnits) / Double(plan.profile.budgetMinorUnits) }
+    var budgetBalance: String {
+        let remaining = plan.remainingMinorUnits
+        if remaining < 0 { return String(localized: "\((-remaining).currency) over budget") }
+        return String(localized: "\(remaining.currency) left")
+    }
     var perDay: String {
         (Decimal(plan.totalMinorUnits) / 100 / Decimal(plan.profile.days.count)).formatted(.currency(code: "USD"))
     }
